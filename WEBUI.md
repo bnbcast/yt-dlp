@@ -22,12 +22,17 @@ Requires Python 3.11+ and this yt-dlp checkout (the UI imports it directly).
 
 ## Android APK
 
-There is no Android SDK in this workspace, so the APK is built by GitHub Actions:
+Download the latest build:
+**[yt-dlp-webui-debug.apk](https://github.com/bnbcast/yt-dlp/releases/download/apk-latest/yt-dlp-webui-debug.apk)**
+(from the [apk-latest release](https://github.com/bnbcast/yt-dlp/releases/tag/apk-latest)).
+
+The APK is built by GitHub Actions and republished on every master build:
 
 1. Push to GitHub (the `Build APK` workflow runs on changes to `android/`, `webui/` or `yt_dlp/`,
    or start it manually with **Actions -> Build APK -> Run workflow**).
-2. Open the workflow run and download the `yt-dlp-webui-debug-apk` artifact.
-3. Install the APK with `adb install app-debug.apk` or by opening it on the phone
+2. The workflow uploads the APK as a run artifact and replaces the asset on the
+   `apk-latest` release.
+3. Install the APK with `adb install yt-dlp-webui-debug.apk` or by opening it on the phone
    (allow "install unknown apps" for your file manager/browser).
 
 The app embeds Python 3.12 (via Chaquopy), the `yt_dlp` package from this checkout, and the
