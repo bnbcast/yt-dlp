@@ -69,7 +69,8 @@ def copyPythonSources = tasks.register('copyPythonSources', Copy) {
 
 tasks.named('preBuild') { dependsOn copyPythonSources }
 tasks.configureEach { task ->
-    if (task.name.contains('Python') && (task.name.startsWith('merge') || task.name.startsWith('generate'))) {
+    // Chaquopy tasks read from the copied source dir, so they must run after it.
+    if (task.name != copyPythonSources.name && task.name.contains('Python')) {
         task.dependsOn copyPythonSources
     }
 }
