@@ -96,7 +96,7 @@ h3 { font-size: .95rem; text-transform: uppercase; letter-spacing: .08em; color:
 /* -- url row ------------------------------------------------------------- */
 .url-row { display: flex; gap: 10px; }
 
-input, select {
+input, select, textarea {
   background: #0e1219;
   color: var(--text);
   border: 1px solid var(--border);
@@ -107,7 +107,12 @@ input, select {
   min-width: 0;
 }
 
-input:focus, select:focus { border-color: rgba(255, 77, 77, .6); box-shadow: 0 0 0 3px rgba(255, 77, 77, .12); }
+input:focus, select:focus, textarea:focus { border-color: rgba(255, 77, 77, .6); box-shadow: 0 0 0 3px rgba(255, 77, 77, .12); }
+
+textarea { width: 100%; resize: vertical; min-height: 96px; }
+
+.batch-controls { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.batch-controls .field { flex: 0 1 200px; min-width: 150px; }
 
 #url { flex: 1; }
 

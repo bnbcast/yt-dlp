@@ -52,9 +52,10 @@ def _ensure_yt_dlp_on_path() -> None:
 _ensure_yt_dlp_on_path()
 
 import yt_dlp  # noqa: E402
-from yt_dlp.utils import DownloadCancelled  # noqa: E402
+from yt_dlp.utils import DownloadCancelled, DownloadError  # noqa: E402
 
 _ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
+INFO_CACHE_TTL = 15 * 60  # seconds
 
 
 def _clean_error(exc: BaseException) -> str:
@@ -62,9 +63,38 @@ def _clean_error(exc: BaseException) -> str:
     return message or exc.__class__.__name__
 
 
+def _find_ffmpeg() -> str | None:
+    """ffmpeg from PATH, or the binary shipped by the imageio-ffmpeg wheel."""
+    for tool in MERGE_TOOLS:
+        path = shutil.which(tool)
+        if path:
+            return path
+    try:
+        import imageio_ffmpeg  # optional desktop dependency
+    except ImportError:
+        return None
+    try:
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:  # noqa: BLE001 - a broken optional install must not break the UI
+        return None
+
+
 # ---------------------------------------------------------------------------
 # Jobs and application state
 # ---------------------------------------------------------------------------
+
+def _android_merger_available() -> bool:
+    """True when running under Chaquopy with the platform MediaMerger class."""
+    try:
+        from java import jclass
+    except ImportError:
+        return False
+    try:
+        jclass('com.ytdlp.webui.MediaMerger')
+        return True
+    except Exception:  # noqa: BLE001 - any bridge failure just means no native merge
+        return False
+
 
 class Job:
     def __init__(self, url: str, audio_only: bool, format_id: str | None, video_only: bool):
@@ -88,11 +118,13 @@ class AppState:
         self.platform = platform_kind
         self.jobs: dict[str, Job] = {}
         self.lock = threading.Lock()
-        self.ffmpeg = next((tool for tool in (shutil.which(t) for t in MERGE_TOOLS) if tool), None)
+        self.ffmpeg = _find_ffmpeg()
+        self.native_merge = _android_merger_available()
+        self.info_cache: dict[str, tuple[float, dict]] = {}
 
     @property
     def can_merge(self) -> bool:
-        return self.ffmpeg is not None
+        return self.ffmpeg is not None or self.native_merge
 
     def add_job(self, job: Job) -> None:
         with self.lock:
@@ -116,10 +148,10 @@ def _format_selector(job: Job, state: AppState) -> str:
     if job.audio_only:
         return 'bestaudio/best'
     if job.format_id:
-        if job.video_only and state.can_merge:
+        if job.video_only and state.ffmpeg:
             return f'{job.format_id}+bestaudio/best'
         return job.format_id
-    return 'bv*+ba/b' if state.can_merge else 'best'
+    return 'bv*+ba/b' if state.ffmpeg else 'b/bv*'
 
 
 def _final_path(info: dict | None) -> str | None:
@@ -136,6 +168,90 @@ def _final_path(info: dict | None) -> str | None:
             if path:
                 return path
     return None
+
+
+def _media_files(directory: Path) -> list[Path]:
+    return sorted(
+        path for path in directory.iterdir()
+        if path.is_file() and path.suffix not in ('.part', '.ytdl', '.temp')
+    )
+
+
+def _unique_path(path: Path) -> Path:
+    if not path.exists():
+        return path
+    for index in range(1, 1000):
+        candidate = path.with_name(f'{path.stem} ({index}){path.suffix}')
+        if not candidate.exists():
+            return candidate
+    return path
+
+
+def _download_split_merge(state: AppState, job: Job, emit, build_opts):
+    """Android: download video and audio separately, then remux with MediaMerger.
+
+    Returns (title, first_filepath, all_filepaths).
+    """
+    from java import jclass
+
+    merger = jclass('com.ytdlp.webui.MediaMerger')
+    tmp = state.output_dir / '.merge' / job.id
+    video_dir = tmp / 'video'
+    audio_dir = tmp / 'audio'
+    video_dir.mkdir(parents=True, exist_ok=True)
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    template = '%(title).120B [%(id)s].%(ext)s'
+
+    try:
+        if job.format_id and job.video_only:
+            video_selector = job.format_id
+        else:
+            # Prefer MP4/AVC so the platform muxer can always handle it
+            video_selector = 'bv*[vcodec^=avc1][ext=mp4]/bv*[ext=mp4]/bv*'
+        audio_selector = 'ba[ext=m4a]/ba'
+
+        emit({'type': 'phase', 'message': 'Downloading video stream...'})
+        video_opts = build_opts(video_selector)
+        video_opts['outtmpl'] = str(video_dir / template)
+        with yt_dlp.YoutubeDL(video_opts) as ydl:
+            video_info = ydl.extract_info(job.url, download=True)
+        if job.cancelled.is_set():
+            raise DownloadCancelled('Cancelled by user')
+
+        emit({'type': 'phase', 'message': 'Downloading audio stream...'})
+        audio_opts = build_opts(audio_selector)
+        audio_opts['outtmpl'] = str(audio_dir / template)
+        with yt_dlp.YoutubeDL(audio_opts) as ydl:
+            ydl.extract_info(job.url, download=True)
+        if job.cancelled.is_set():
+            raise DownloadCancelled('Cancelled by user')
+
+        videos = _media_files(video_dir)
+        audios = {path.stem: path for path in _media_files(audio_dir)}
+        if not videos:
+            raise RuntimeError('No video file was downloaded')
+
+        merged = []
+        for video in videos:
+            audio = audios.get(video.stem)
+            if audio is None:
+                output = _unique_path(state.output_dir / video.name)
+                shutil.move(str(video), str(output))
+                merged.append(str(output))
+                continue
+            output = _unique_path(state.output_dir / f'{video.stem}.mp4')
+            emit({'type': 'phase', 'message': f'Merging {video.stem}...'})
+            error = merger.merge(str(video), str(audio), str(output))
+            if error:
+                emit({'type': 'phase', 'message': f'Merge failed ({error}); keeping video without sound'})
+                output = _unique_path(state.output_dir / video.name)
+                shutil.move(str(video), str(output))
+            merged.append(str(output))
+
+        title = (video_info or {}).get('title')
+        return title, merged[0] if merged else None, merged
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def _download_worker(state: AppState, job: Job) -> None:
@@ -169,24 +285,45 @@ def _download_worker(state: AppState, job: Job) -> None:
         if d.get('status') == 'started':
             emit({'type': 'phase', 'message': f"Post-processing ({d.get('postprocessor') or 'ffmpeg'})..."})
 
-    opts = {
-        'outtmpl': str(state.output_dir / '%(title).150B [%(id)s].%(ext)s'),
-        'quiet': True,
-        'no_warnings': True,
-        'noprogress': True,
-        'color': 'no_color',
-        'progress_hooks': [progress_hook],
-        'postprocessor_hooks': [postprocessor_hook],
-        'retries': 3,
-        'fragment_retries': 3,
-    }
-    try:
-        opts['format'] = _format_selector(job, state)
-        if state.can_merge:
+    def build_opts(selector: str) -> dict:
+        opts = {
+            'outtmpl': str(state.output_dir / '%(title).150B [%(id)s].%(ext)s'),
+            'quiet': True,
+            'no_warnings': True,
+            'noprogress': True,
+            'color': 'no_color',
+            'progress_hooks': [progress_hook],
+            'postprocessor_hooks': [postprocessor_hook],
+            'retries': 3,
+            'fragment_retries': 3,
+            'format': selector,
+        }
+        if state.ffmpeg:
             opts['merge_output_format'] = 'mp4/mkv'
+            opts['ffmpeg_location'] = state.ffmpeg
+        return opts
 
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(job.url, download=True)
+    def fallback_selector() -> str:
+        if job.audio_only:
+            return 'bestaudio/best'
+        return 'bv*+ba/b' if state.ffmpeg else 'b/bv*'
+
+    try:
+        if state.platform == 'android' and state.native_merge and not state.ffmpeg and not job.audio_only:
+            title, filepath, files = _download_split_merge(state, job, emit, build_opts)
+            info = {'title': title, 'filepath': filepath, '_files': files}
+        else:
+            selector = _format_selector(job, state)
+            try:
+                with yt_dlp.YoutubeDL(build_opts(selector)) as ydl:
+                    info = ydl.extract_info(job.url, download=True)
+            except DownloadError as first_error:
+                fallback = fallback_selector()
+                if 'Requested format is not available' not in str(first_error) or fallback == selector:
+                    raise
+                emit({'type': 'phase', 'message': 'Selected quality is unavailable, retrying with the best available...'})
+                with yt_dlp.YoutubeDL(build_opts(fallback)) as ydl:
+                    info = ydl.extract_info(job.url, download=True)
 
         job.filepath = _final_path(info)
         job.title = (info or {}).get('title')
@@ -195,7 +332,12 @@ def _download_worker(state: AppState, job: Job) -> None:
             emit({'type': 'cancelled'})
         else:
             job.status = 'done'
-            emit({'type': 'done', 'filepath': job.filepath, 'title': job.title})
+            emit({
+                'type': 'done',
+                'filepath': job.filepath,
+                'title': job.title,
+                'files': (info or {}).get('_files') or ([job.filepath] if job.filepath else []),
+            })
     except DownloadCancelled:
         job.status = 'cancelled'
         emit({'type': 'cancelled'})
@@ -253,17 +395,32 @@ def _summarize_info(info: dict | None) -> dict:
     }
 
 
-def _extract_info(url: str) -> dict:
+def _extract_info(state: AppState, url: str, refresh: bool = False) -> dict:
+    now = time.time()
+    if not refresh:
+        with state.lock:
+            cached = state.info_cache.get(url)
+        if cached and now - cached[0] < INFO_CACHE_TTL:
+            return cached[1]
+
     opts = {
         'quiet': True,
         'no_warnings': True,
         'noprogress': True,
         'color': 'no_color',
         'skip_download': True,
+        # Resolve playlist entries lazily: listing a playlist stays fast
+        'extract_flat': 'in_playlist',
     }
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False)
-    return _summarize_info(info)
+    summary = _summarize_info(info)
+
+    with state.lock:
+        state.info_cache[url] = (now, summary)
+        for key in [k for k, value in state.info_cache.items() if now - value[0] >= INFO_CACHE_TTL]:
+            del state.info_cache[key]
+    return summary
 
 
 def _list_files(state: AppState) -> list[dict]:
@@ -380,10 +537,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/config':
                 return self._send_json(self._config())
             if path == '/api/info':
-                url = (parse_qs(parsed.query).get('url') or [''])[0].strip()
+                query = parse_qs(parsed.query)
+                url = (query.get('url') or [''])[0].strip()
                 if not url:
                     return self._send_json({'error': 'Missing url'}, 400)
-                return self._send_json(_extract_info(url))
+                refresh = (query.get('refresh') or ['0'])[0].lower() in ('1', 'true', 'yes')
+                return self._send_json(_extract_info(self.state, url, refresh=refresh))
             if path == '/api/files':
                 return self._send_json({'files': _list_files(self.state)})
             match = re.fullmatch(r'/api/events/([0-9a-f]+)', path)

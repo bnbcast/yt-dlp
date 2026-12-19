@@ -26,6 +26,7 @@
       <section class="card">
         <form id="url-form" class="url-row" autocomplete="off">
           <input id="url" type="url" required placeholder="Paste a video or playlist URL..." spellcheck="false">
+          <button id="refresh-btn" type="button" class="ghost" title="Re-fetch, bypassing the cache">&#8635;</button>
           <button id="fetch-btn" type="submit" class="primary">Fetch</button>
         </form>
         <p id="fetch-status" class="hint">Supports YouTube, Vimeo, Twitter/X, SoundCloud and 1800+ sites.</p>
@@ -56,6 +57,27 @@
       <section id="jobs" class="card hidden">
         <h3>Downloads</h3>
         <div id="jobs-list"></div>
+      </section>
+
+      <section class="card">
+        <div class="section-head">
+          <h3>Batch download</h3>
+          <button id="batch-toggle" type="button" class="ghost small">Show</button>
+        </div>
+        <div id="batch-body" class="hidden">
+          <textarea id="batch-urls" rows="5" spellcheck="false" placeholder="One URL per line..."></textarea>
+          <div class="batch-controls">
+            <label class="field">
+              <span>Mode</span>
+              <select id="batch-mode">
+                <option value="video">Video</option>
+                <option value="audio">Audio only</option>
+              </select>
+            </label>
+            <button id="batch-download" type="button" class="primary">Download all</button>
+          </div>
+          <p class="hint">Each line starts its own download; progress appears above.</p>
+        </div>
       </section>
 
       <section class="card">

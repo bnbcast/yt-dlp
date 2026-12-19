@@ -1,0 +1,3 @@
+# Optional desktop dependency: ships an ffmpeg binary so video+audio streams
+# can be merged even when ffmpeg isn't on PATH. Not used on Android.
+imageio-ffmpeg>=0.5

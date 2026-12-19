@@ -97,6 +97,22 @@ function classifyFormat(format) {
   return null;
 }
 
+function autoFormatChoice() {
+  const info = state.info;
+  if (!info || info.type === 'playlist' || state.mode === 'audio') return null;
+  // With ffmpeg the server can merge the best video + audio streams itself.
+  if (state.config && state.config.can_merge) return null;
+  const formats = info.formats || [];
+  const best = (kind) => formats
+    .filter((format) => classifyFormat(format) === kind)
+    .sort((a, b) => (b.height || 0) - (a.height || 0) || (b.tbr || 0) - (a.tbr || 0))[0];
+  const combined = best('combined');
+  if (combined) return { format: combined, videoOnly: false };
+  const video = best('video');
+  if (video) return { format: video, videoOnly: true };
+  return null;
+}
+
 function populateFormats() {
   const info = state.info;
   if (!info) return;
@@ -126,7 +142,13 @@ function populateFormats() {
     return;
   }
 
-  add('', 'Best quality (auto)');
+  const auto = autoFormatChoice();
+  let autoLabel = 'Best quality (auto)';
+  if (auto) {
+    const chosen = auto.format;
+    autoLabel = `Best quality (auto: ${chosen.height ? chosen.height + 'p' : '?'} ${chosen.ext}${auto.videoOnly ? ', no sound' : ''})`;
+  }
+  add('', autoLabel);
   const canMerge = Boolean(state.config && state.config.can_merge);
   const videoFormats = (info.formats || [])
     .filter((format) => ['combined', 'video'].includes(classifyFormat(format)))
@@ -169,16 +191,16 @@ function renderInfo() {
   populateFormats();
 }
 
-async function fetchInfo(event) {
-  event.preventDefault();
+async function fetchInfo(event, refresh = false) {
+  if (event) event.preventDefault();
   const url = $('#url').value.trim();
   if (!url) return;
   const button = $('#fetch-btn');
   button.disabled = true;
   button.textContent = 'Fetching...';
-  setStatus('Looking up media info...');
+  setStatus(refresh ? 'Refreshing media info...' : 'Looking up media info...');
   try {
-    state.info = await api(`/api/info?url=${encodeURIComponent(url)}`);
+    state.info = await api(`/api/info?url=${encodeURIComponent(url)}${refresh ? '&refresh=1' : ''}`);
     state.sourceUrl = state.info.url || url;
     renderInfo();
     setStatus('');
@@ -196,9 +218,18 @@ async function fetchInfo(event) {
 
 async function startDownload() {
   if (!state.info) return;
-  const formatId = $('#format-select').value || null;
-  const format = formatId ? state.info.formats.find((item) => item.id === formatId) : null;
-  const videoOnly = format ? classifyFormat(format) === 'video' : false;
+  let formatId = $('#format-select').value || null;
+  let videoOnly = false;
+  if (formatId) {
+    const format = state.info.formats.find((item) => item.id === formatId);
+    videoOnly = format ? classifyFormat(format) === 'video' : false;
+  } else {
+    const auto = autoFormatChoice();
+    if (auto) {
+      formatId = auto.format.id;
+      videoOnly = auto.videoOnly;
+    }
+  }
   const button = $('#download-btn');
   button.disabled = true;
   try {
@@ -276,7 +307,10 @@ function watchJob(jobId) {
       meta.textContent = data.message || '';
       fill.style.width = '100%';
     } else if (data.type === 'done') {
-      title.textContent = data.title ? `Done: ${data.title}` : 'Download complete';
+      const count = Array.isArray(data.files) ? data.files.length : 1;
+      title.textContent = data.title
+        ? `Done: ${data.title}${count > 1 ? ` (${count} files)` : ''}`
+        : 'Download complete';
       fill.style.width = '100%';
       fill.classList.add('done');
       meta.textContent = '';
@@ -356,10 +390,49 @@ async function loadFiles() {
   }
 }
 
+/* ------------------------------------------------------------------- batch */
+
+function setupBatch() {
+  $('#batch-toggle').addEventListener('click', () => {
+    const body = $('#batch-body');
+    body.classList.toggle('hidden');
+    $('#batch-toggle').textContent = body.classList.contains('hidden') ? 'Show' : 'Hide';
+  });
+
+  $('#batch-download').addEventListener('click', async () => {
+    const urls = [...new Set(
+      $('#batch-urls').value.split('\n').map((line) => line.trim()).filter(Boolean),
+    )];
+    if (!urls.length) {
+      toast('Paste at least one URL first', 'error');
+      return;
+    }
+    const button = $('#batch-download');
+    const mode = $('#batch-mode').value;
+    button.disabled = true;
+    let started = 0;
+    for (const url of urls) {
+      try {
+        const result = await api('/api/download', {
+          method: 'POST',
+          body: { url, audio_only: mode === 'audio' },
+        });
+        watchJob(result.job_id);
+        started += 1;
+      } catch (error) {
+        toast(`${url}: ${error.message}`, 'error');
+      }
+    }
+    button.disabled = false;
+    if (started) toast(`${started} download${started === 1 ? '' : 's'} started`);
+  });
+}
+
 /* -------------------------------------------------------------------- init */
 
 function init() {
-  $('#url-form').addEventListener('submit', fetchInfo);
+  $('#url-form').addEventListener('submit', (event) => fetchInfo(event));
+  $('#refresh-btn').addEventListener('click', () => fetchInfo(null, true));
   $('#download-btn').addEventListener('click', startDownload);
   $('#refresh-files').addEventListener('click', loadFiles);
   $('#open-folder').addEventListener('click', async () => {
@@ -374,6 +447,7 @@ function init() {
   });
   loadConfig();
   loadFiles();
+  setupBatch();
 }
 
 init();

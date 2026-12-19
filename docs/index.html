@@ -117,9 +117,13 @@
     <h2>Notes</h2>
     <div class="card">
       <p>
-        <span class="tag">Limitation</span> No ffmpeg is bundled on Android, so separate
-        video + audio streams can't be merged. The UI marks those formats and audio-only
-        downloads still work.
+        <span class="tag">Merging</span> On desktop, install <code>imageio-ffmpeg</code> (or ffmpeg)
+        and video + audio are merged automatically. On Android the app remuxes them with the
+        platform <code>MediaMuxer</code> - no ffmpeg needed - for MP4 + M4A combinations.
+      </p>
+      <p>
+        <span class="tag">Batch</span> Paste one URL per line in the Batch download box to queue
+        several downloads at once.
       </p>
       <p>
         <span class="tag">Docs</span> Full instructions live in
