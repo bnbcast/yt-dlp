@@ -1,3 +1,5 @@
+> **📱 Android APK (latest):** **[Download yt-dlp-webui-debug.apk](https://github.com/bnbcast/yt-dlp/releases/download/apk-latest/yt-dlp-webui-debug.apk)** · [release page](https://github.com/bnbcast/yt-dlp/releases/tag/apk-latest) · [web UI notes](WEBUI.md) · [landing page](https://bnbcast.github.io/yt-dlp/)
+
 <!-- MANPAGE: BEGIN EXCLUDED SECTION -->
 <div align="center">
 
