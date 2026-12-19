@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>yt-dlp web UI</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">&#9654;</span>
+        <span class="brand-name">yt-dlp</span>
+        <span class="brand-sub">web UI</span>
+      </div>
+      <div class="topbar-right">
+        <span id="version" class="muted small"></span>
+        <span id="platform-badge" class="badge hidden"></span>
+      </div>
+    </header>
+
+    <main>
+      <section class="card">
+        <form id="url-form" class="url-row" autocomplete="off">
+          <input id="url" type="url" required placeholder="Paste a video or playlist URL..." spellcheck="false">
+          <button id="fetch-btn" type="submit" class="primary">Fetch</button>
+        </form>
+        <p id="fetch-status" class="hint">Supports YouTube, Vimeo, Twitter/X, SoundCloud and 1800+ sites.</p>
+      </section>
+
+      <section id="media-card" class="card media hidden">
+        <div class="media-head">
+          <img id="thumb" alt="" loading="lazy">
+          <div class="media-meta">
+            <h2 id="media-title"></h2>
+            <p id="media-sub" class="muted"></p>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab active" data-mode="video">Video</button>
+            <button type="button" class="tab" data-mode="audio">Audio only</button>
+          </div>
+          <label class="field">
+            <span>Quality</span>
+            <select id="format-select"></select>
+          </label>
+          <button id="download-btn" type="button" class="primary">Download</button>
+        </div>
+        <p id="merge-note" class="hint warn hidden">ffmpeg was not found: video+audio streams cannot be merged. Video-only formats will download without sound; audio-only still works.</p>
+      </section>
+
+      <section id="jobs" class="card hidden">
+        <h3>Downloads</h3>
+        <div id="jobs-list"></div>
+      </section>
+
+      <section class="card">
+        <div class="section-head">
+          <h3>Library</h3>
+          <div class="section-actions">
+            <button id="open-folder" class="ghost small hidden">Open folder</button>
+            <button id="refresh-files" class="ghost small">Refresh</button>
+          </div>
+        </div>
+        <div id="files-list" class="files"></div>
+      </section>
+    </main>
+
+    <footer class="footer muted small">Runs locally against your yt-dlp checkout. Nothing leaves your machine.</footer>
+  </div>
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

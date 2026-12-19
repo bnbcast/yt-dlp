@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>yt-dlp web UI</title>
+  <style>
+    :root {
+      --bg: #0b0e14; --card: #151a24; --border: #232b3a; --text: #e8edf6;
+      --muted: #8b95a7; --accent: #ff4d4d; --accent-2: #ff8a3d; --ok: #3ddc97;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(900px 500px at 85% -10%, rgba(255,77,77,.14), transparent 60%),
+        radial-gradient(700px 400px at -10% 10%, rgba(255,138,61,.08), transparent 60%),
+        var(--bg);
+    }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 56px 22px 80px; }
+    header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+    .logo {
+      width: 44px; height: 44px; border-radius: 12px; flex: none;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid; place-items: center; color: #fff; font-size: 18px;
+      box-shadow: 0 8px 24px rgba(255,77,77,.35);
+    }
+    h1 { font-size: 2rem; margin: 0; letter-spacing: -.02em; }
+    .sub { color: var(--muted); margin: 4px 0 36px 58px; }
+    h2 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin: 36px 0 12px; }
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,.02), transparent 40%), var(--card);
+      border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px;
+      box-shadow: 0 12px 30px rgba(0,0,0,.25);
+    }
+    p { margin: 10px 0; }
+    a { color: #ff8a8a; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre {
+      font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .88em;
+    }
+    code { background: #0e1219; border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; }
+    pre {
+      background: #0e1219; border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px 16px; overflow-x: auto;
+    }
+    pre code { background: none; border: 0; padding: 0; }
+    ol { margin: 8px 0; padding-left: 22px; }
+    li { margin: 6px 0; }
+    .tag {
+      display: inline-block; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase;
+      border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; color: var(--muted);
+      margin-right: 6px;
+    }
+    .ok { color: var(--ok); }
+    .muted { color: var(--muted); }
+    footer { margin-top: 48px; color: var(--muted); font-size: .85rem; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">&#9654;</div>
+      <h1>yt-dlp web UI</h1>
+    </header>
+    <p class="sub">A local web interface for yt-dlp &mdash; on your desktop and on Android.</p>
+
+    <div class="card">
+      <p><span class="tag">What it is</span></p>
+      <p>
+        This project wraps <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> in a small,
+        dependency-free web UI. Paste a URL, pick a quality, watch the progress bar.
+        The same UI runs in the browser on desktop and inside an Android app via embedded Python.
+      </p>
+      <p class="muted">
+        Everything runs locally against your own yt-dlp checkout. Nothing leaves your machine.
+      </p>
+    </div>
+
+    <h2>Desktop</h2>
+    <div class="card">
+      <p>From the repository root:</p>
+      <pre><code>python webui\server.py</code></pre>
+      <p>Then open <code>http://127.0.0.1:8765</code>. Downloads go to <code>downloads/</code> by default.</p>
+    </div>
+
+    <h2>Android APK</h2>
+    <div class="card">
+      <p>The APK is built by GitHub Actions (there is no Android SDK on the user's machine):</p>
+      <ol>
+        <li>Go to <a href="https://github.com/bnbcast/yt-dlp/actions">Actions &rarr; Build APK</a>.</li>
+        <li>Run the workflow (or push a change to <code>android/</code> / <code>webui/</code>).</li>
+        <li>Download the <code>yt-dlp-webui-debug-apk</code> artifact from the run.</li>
+        <li>Install it on your phone and open <strong>yt-dlp</strong>.</li>
+      </ol>
+      <p class="muted">
+        The app embeds Python 3.12 (Chaquopy) and serves the same UI in a WebView on
+        <code>127.0.0.1</code>. Files are saved under
+        <code>Android/data/com.ytdlp.webui/files/</code> and can be shared from the Library list.
+      </p>
+    </div>
+
+    <h2>Notes</h2>
+    <div class="card">
+      <p>
+        <span class="tag">Limitation</span> No ffmpeg is bundled on Android, so separate
+        video + audio streams can't be merged. The UI marks those formats and audio-only
+        downloads still work.
+      </p>
+      <p>
+        <span class="tag">Docs</span> Full instructions live in
+        <a href="https://github.com/bnbcast/yt-dlp/blob/master/WEBUI.md">WEBUI.md</a>.
+      </p>
+    </div>
+
+    <footer>Built on yt-dlp &middot; Unlicense</footer>
+  </div>
+</body>
+</html>

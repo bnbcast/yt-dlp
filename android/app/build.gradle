@@ -1,0 +1,75 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+android {
+    namespace 'com.ytdlp.webui'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.ytdlp.webui'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+
+        ndk {
+            // Chaquopy ships prebuilt interpreters for these ABIs.
+            abiFilters 'arm64-v8a', 'x86_64'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+}
+
+chaquopy {
+    defaultConfig {
+        version = '3.12'
+    }
+    sourceSets {
+        getByName('main') {
+            srcDir 'src/main/python'
+            srcDir "$buildDir/python"
+        }
+    }
+}
+
+// The Python payload is the yt_dlp package from this checkout plus the shared
+// web UI. Copying keeps the Android build in sync with the desktop one instead
+// of vendoring a second stale copy.
+def ytDlpDir = file("$rootDir/../yt_dlp").isDirectory()
+        ? file("$rootDir/../yt_dlp")
+        : file("$rootDir/../yt-dlp-master/yt_dlp")
+def webUiDir = file("$rootDir/../webui")
+
+def copyPythonSources = tasks.register('copyPythonSources', Copy) {
+    from(ytDlpDir) { into 'yt_dlp' }
+    from(webUiDir) {
+        include 'server.py'
+        include 'static/**'
+        into 'webui'
+    }
+    into layout.buildDirectory.dir('python')
+}
+
+tasks.named('preBuild') { dependsOn copyPythonSources }
+tasks.configureEach { task ->
+    if (task.name.contains('Python') && (task.name.startsWith('merge') || task.name.startsWith('generate'))) {
+        task.dependsOn copyPythonSources
+    }
+}
