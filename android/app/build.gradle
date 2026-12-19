@@ -44,7 +44,7 @@ chaquopy {
     sourceSets {
         getByName('main') {
             srcDir 'src/main/python'
-            srcDir "$buildDir/python"
+            srcDir "$buildDir/python-src"
         }
     }
 }
@@ -64,7 +64,7 @@ def copyPythonSources = tasks.register('copyPythonSources', Copy) {
         include 'static/**'
         into 'webui'
     }
-    into layout.buildDirectory.dir('python')
+    into layout.buildDirectory.dir('python-src')
 }
 
 tasks.named('preBuild') { dependsOn copyPythonSources }
