@@ -54,7 +54,7 @@ Video or Audio, and press **Download all**. Each line becomes its own tracked do
 
 The app embeds Python 3.12 (via Chaquopy), the `yt_dlp` package from this checkout, and the
 shared `webui/` server. Downloads go to the app's external files directory
-(`Android/data/com.ytdlp.webui/files/`) and can be shared from the Library list.
+(`Android/data/com.ytdlp.webui/files/`) and can be opened or shared from the Library list.
 
 Local build (if you have JDK 17 + Android SDK 35 + Gradle 8.9):
 

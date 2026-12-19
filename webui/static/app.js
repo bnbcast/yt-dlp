@@ -316,12 +316,20 @@ function watchJob(jobId) {
       meta.textContent = '';
       if (data.filepath) {
         actions.innerHTML = '';
-        const action = document.createElement('button');
-        action.type = 'button';
-        action.className = 'ghost small';
-        action.textContent = window.AndroidHost ? 'Share' : 'Open';
-        action.addEventListener('click', () => fileAction(data.filepath));
-        actions.appendChild(action);
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'ghost small';
+        open.textContent = 'Open';
+        open.addEventListener('click', () => fileAction(data.filepath, 'open'));
+        actions.appendChild(open);
+        if (window.AndroidHost) {
+          const share = document.createElement('button');
+          share.type = 'button';
+          share.className = 'ghost small';
+          share.textContent = 'Share';
+          share.addEventListener('click', () => fileAction(data.filepath, 'share'));
+          actions.appendChild(share);
+        }
       }
       finish();
       loadFiles();
@@ -343,9 +351,13 @@ function watchJob(jobId) {
 
 /* ----------------------------------------------------------------- library */
 
-async function fileAction(path) {
-  if (window.AndroidHost && window.AndroidHost.shareFile) {
-    window.AndroidHost.shareFile(path);
+async function fileAction(path, action = 'open') {
+  if (window.AndroidHost) {
+    if (action === 'share' && window.AndroidHost.shareFile) {
+      window.AndroidHost.shareFile(path);
+    } else if (window.AndroidHost.openFile) {
+      window.AndroidHost.openFile(path);
+    }
     return;
   }
   try { await api('/api/open', { method: 'POST', body: { path } }); } catch (error) { toast(error.message, 'error'); }
@@ -363,17 +375,21 @@ async function loadFiles() {
     for (const file of data.files) {
       const row = document.createElement('div');
       row.className = 'file';
+      const onAndroid = Boolean(window.AndroidHost);
       row.innerHTML = `
         <div class="file-main">
           <div class="file-name" title="${esc(file.name)}">${esc(file.name)}</div>
           <div class="file-meta muted">${fmtBytes(file.size)} \u00b7 ${new Date(file.mtime * 1000).toLocaleString()}</div>
         </div>
         <div class="file-actions">
-          <button type="button" class="ghost small open">${window.AndroidHost ? 'Share' : 'Open'}</button>
+          <button type="button" class="ghost small open">Open</button>
+          ${onAndroid ? '<button type="button" class="ghost small share">Share</button>' : ''}
           <button type="button" class="ghost small danger del">Delete</button>
         </div>
       `;
-      row.querySelector('.open').addEventListener('click', () => fileAction(file.path));
+      row.querySelector('.open').addEventListener('click', () => fileAction(file.path, 'open'));
+      const shareButton = row.querySelector('.share');
+      if (shareButton) shareButton.addEventListener('click', () => fileAction(file.path, 'share'));
       row.querySelector('.del').addEventListener('click', async () => {
         if (!confirm(`Delete ${file.name}?`)) return;
         try {

@@ -76,27 +76,49 @@ public class MainActivity extends Activity {
 
     private class HostBridge {
         @JavascriptInterface
+        public void openFile(String path) {
+            runOnUiThread(() -> {
+                try {
+                    Uri uri = fileUri(path);
+                    String type = getContentResolver().getType(uri);
+                    Intent intent = new Intent(Intent.ACTION_VIEW);
+                    intent.setDataAndType(uri, type != null ? type : "*/*");
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(intent, "Open with"));
+                } catch (Exception error) {
+                    Toast.makeText(MainActivity.this,
+                            "Open failed: " + error.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void shareFile(String path) {
-            try {
-                File file = new File(path);
-                Uri uri = FileProvider.getUriForFile(
-                        MainActivity.this, getPackageName() + ".files", file);
-                String type = getContentResolver().getType(uri);
-                Intent intent = new Intent(Intent.ACTION_SEND);
-                intent.setType(type != null ? type : "*/*");
-                intent.putExtra(Intent.EXTRA_STREAM, uri);
-                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivity(Intent.createChooser(intent, "Share"));
-            } catch (Exception error) {
-                Toast.makeText(MainActivity.this,
-                        "Share failed: " + error.getMessage(), Toast.LENGTH_LONG).show();
-            }
+            runOnUiThread(() -> {
+                try {
+                    Uri uri = fileUri(path);
+                    String type = getContentResolver().getType(uri);
+                    Intent intent = new Intent(Intent.ACTION_SEND);
+                    intent.setType(type != null ? type : "*/*");
+                    intent.putExtra(Intent.EXTRA_STREAM, uri);
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(intent, "Share"));
+                } catch (Exception error) {
+                    Toast.makeText(MainActivity.this,
+                            "Share failed: " + error.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            });
         }
 
         @JavascriptInterface
         public void toast(String message) {
             runOnUiThread(() -> Toast.makeText(
                     MainActivity.this, message, Toast.LENGTH_SHORT).show());
+        }
+
+        private Uri fileUri(String path) {
+            return FileProvider.getUriForFile(
+                    MainActivity.this, getPackageName() + ".files", new File(path));
         }
     }
 }
